@@ -1,19 +1,28 @@
-# my_project:MP_Estimate
+# my_project:PM_Estimate
 
 ## 1.Description
 
-**Uneven Compound Air Pollution Exposure Across Urbanization Gradients Revealed by High-Resolution Machine Learning**
-
+**Machine Learning-Enhanced High-Resolution Exposure Assessment of Ultrafine Particles**
+![alt text](figure/estimate/all_years_pollutants_mean_4x3.png)
 ## 2.File Structure
 ```
-pm_code
-├─ figure
-├─ out
-├─ pollution_pop.py
-├─ stack_cross.py
-├─ stack_downscale_pred.py
-├─ stack_train.py
-└─ wash_data.py
+support_fuc/
+│
+├── wash_data.py                # Data cleaning & feature engineering
+├── stack_train.py              # Training + hyperparameter tuning for Stem-MP
+├── stack_downscale_pred.py     # 1-km spatial prediction pipeline
+├── plot_stack.py               # Model comparison visualization
+├── pollution_pop.py            # Exposure & population-related calculations
+│
+├── 1_wash_data.ipynb           # Notebook: data cleaning
+├── 2_pollution_train.ipynb     # Notebook: model training
+├── 3_pollution_cv.ipynb        # Notebook: LOOCV evaluation
+├── 4_plot_stack.ipynb          # Notebook: model comparison plots
+├── 5_plot_map.ipynb            # Notebook: spatial prediction maps
+│
+├── README.md
+└── requirements.txt
+
 
 ```
 
@@ -40,7 +49,13 @@ pm_code
     pip install -r requirements.txt
 ```
 
-## 65.Citation
+### 4.2 Usage Notes
+
+`.ipynb` notebooks provide step-by-step reproducible workflows.
+
+`.py` modules contain reusable functions for batch runs or integration into other pipelines.
+
+## 5.Citation
 
 If you find this repo useful, please cite our paper.
 

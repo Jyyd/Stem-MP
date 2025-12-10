@@ -63,6 +63,34 @@ def load_feature_data(workstation_Flag: bool = False):
         len(pollution_data_val))
     return pollution_data_train, pollution_data_test, pollution_data_val
 
+def load_feature_data_cv(del_station:str, workstation_Flag: bool = False):
+    # load the data
+    if workstation_Flag:
+        pollution_data = pd.read_csv('../code/dataset/NABEL/feature_data/feature_data_PM_all.csv')
+    else:
+        # pollution_data = pd.read_csv('../code/pncEstimator-main/data/NABEL/feature_eng/feature_data_PM_all.csv')
+        pollution_data = pd.read_csv('./dataset/feature_data/feature_data_PM_all.csv')
+    pollution_data = pollution_data.dropna()  # drop the rows with missing values
+    pollution_data['Date/time'] = pd.to_datetime(pollution_data['Date/time'])  # convert the date column to datetime
+    pollution_data = pollution_data[(pollution_data['Date/time'] >= '2016-01-01 01:00')]
+    
+    pollution_data_val = pollution_data[(pollution_data['Date/time']>='2016-01-01 01:00') &
+                                        (pollution_data['Date/time']<'2017-01-01 01:00')]
+    pollution_data_val  = pollution_data_val .reset_index(drop=True)
+    pollution_data_test = pollution_data[(pollution_data['Date/time']>='2021-01-01 01:00') &
+                                        (pollution_data['Date/time']<'2022-01-01 01:00')]
+    pollution_data_test = pollution_data_test.reset_index(drop=True)
+    
+    station_list = pollution_data['station'].unique()
+
+    pollution_data_filtered = pollution_data[pollution_data['station'] != del_station]
+    pollution_data_train_filtered = pollution_data_filtered[(pollution_data_filtered['Date/time'] >= '2017-01-01 01:00') &
+                                                    (pollution_data_filtered['Date/time'] < '2021-01-01 01:00')]
+    pollution_data_train_filtered = pollution_data_train_filtered.reset_index(drop=True)
+
+    return station_list, pollution_data_train_filtered, pollution_data_test, pollution_data_val
+
+
 def pollution_data_split(pollution_type:str, pollution_data_type):
     pollution_data_type = pollution_data_type.replace('-', np.nan)
     pollution_data_type = pollution_data_type.fillna(0)
@@ -107,6 +135,21 @@ def scaler_pollution(pollution_type:str, workstation_Flag: bool = False):
     scaler_x_val = pollution_x_scaler.transform(pollution_x_val)
 
     return scaler_x_train, pollution_y_train, scaler_x_test, pollution_y_test, scaler_x_val, pollution_y_val
+
+def scaler_pollution_cv(del_station, pollution_type:str, workstation_Flag: bool = False):
+    station_list, pollution_data_train_filtered, pollution_data_test, pollution_data_val = load_feature_data_cv(del_station, workstation_Flag)
+    scaler_std = StandardScaler()
+    pollution_x_train, pollution_y_train = pollution_data_split(pollution_type, pollution_data_train_filtered)
+    pollution_x_test, pollution_y_test = pollution_data_split(pollution_type, pollution_data_test)
+    pollution_x_val, pollution_y_val = pollution_data_split(pollution_type, pollution_data_val)
+    pollution_x_all = np.vstack((pollution_x_train, pollution_x_test, pollution_x_val))
+    pollution_x_all_scaler = scaler_std.fit(pollution_x_all)
+    scaler_x_train = pollution_x_all_scaler.transform(pollution_x_train)
+    scaler_x_test = pollution_x_all_scaler.transform(pollution_x_test)
+    scaler_x_val = pollution_x_all_scaler.transform(pollution_x_val)
+
+    return station_list, scaler_x_train, pollution_y_train, scaler_x_test, pollution_y_test, scaler_x_val, pollution_y_val
+
 
 # evaluation
 def pred_plot(y_test, y_pred):
@@ -371,6 +414,19 @@ def train_and_save_stack_model(train_x, train_y, test_x, test_y,
     save_model(stack_reg, train_x, train_y, test_x, test_y, pollution_type_short, data_10)
     return stack_mse, stack_mae, stack_r2, stack_evs
 
+def load_model(pollution_type_short ):
+    if pollution_type_short  == 'pm25':
+        pm25_regr = load('./dataset/model/stack_trainedModel_pm25251118.joblib')
+        return pm25_regr
+    elif pollution_type_short  == 'pm10':
+        pm10_regr = load('./dataset/model/stack_trainedModel_pm10251118.joblib')
+        return pm10_regr
+    elif pollution_type_short  == 'no2':
+        nox_regr = load('./dataset/model/stack_trainedModel_no2251118.joblib')
+        return nox_regr
+    elif pollution_type_short  == 'o3':
+        o3_regr = load('./dataset/model/stack_trainedModel_o3251118.joblib')
+        return o3_regr
 
 def main(workstation_Flag: bool = False):
     pollution_types = ['PM2.5 [ug/m3]', 'PM10 [ug/m3]', 'NOX [ug/m3 eq. NO2]',
@@ -418,8 +474,3 @@ def main(workstation_Flag: bool = False):
             estimators, final_estimator, pollution_type_short, pollution_data_10
         )
         print(f"{pollution_type} - MSE: {stack_mse}, MAE: {stack_mae}, R2: {stack_r2}, EVS: {stack_evs}")
-
-
-if __name__ == '__main__':
-    workstation_Flag = True
-    main(workstation_Flag)

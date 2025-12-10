@@ -5,6 +5,7 @@ from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, e
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from scipy.stats import spearmanr, pearsonr, kendalltau, chi2_contingency, kruskal, mannwhitneyu
 from itertools import combinations
+import matplotlib.dates as mdates
 import warnings
 warnings.filterwarnings('ignore')
 from matplotlib.ticker import ScalarFormatter, MaxNLocator
@@ -1300,7 +1301,7 @@ from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, e
 
 def get_results_cv(data_file, time, pollution_type, station):
     data = pd.read_csv(data_file)
-    data = data.drop(['Unnamed: 0'], axis=1)
+    # data = data.drop(['Unnamed: 0'], axis=1)
 
     data['Date/time'] = pd.to_datetime(data['Date/time'])
     data = data[data['Date/time'] < '2023-01-01 01:00']
@@ -1427,7 +1428,7 @@ def get_results_all_cv(data_file, train_file, pollution_type, station, time):
 
 def get_cv_data(data_file, time, station, pollution_type):
     data = pd.read_csv(data_file)
-    data = data.drop(['Unnamed: 0'], axis=1)
+    # data = data.drop(['Unnamed: 0'], axis=1)
 
     data['Date/time'] = pd.to_datetime(data['Date/time'])
     data = data[data['Date/time'] < '2023-01-01 01:00']
@@ -1648,3 +1649,613 @@ def log_plot(pollution_file, pollution_type, time_type='Daily', num_text:str='(a
     plt.savefig(f'./figure/stack/{pollution_type}_{time_type}_log_scatter2.svg', dpi=300, bbox_inches='tight', format='svg')
     plt.show()
     return data
+
+def log_plot_hourly(pollution_file, pollution_type, time_type='Daily', num_text:str='(a)'):
+    min_temp, max_temp = 0, 100
+    pred_col = 'stack_pred'
+
+    # Define the mapping dictionary
+    pollution_mapping = {
+        'PM2.5': 'PM2.5 [ug/m3]',
+        'PM10': 'PM10 [ug/m3]',
+        'NO2': 'NO2 [ug/m3]',
+        'O3': 'O3 [ug/m3]'
+    }
+
+    color_mapping = {
+        'PM2.5': 'red',
+        'PM10': 'blue',
+        'NO2': 'orange',
+        'O3': 'green'
+    }
+
+    marker_mapping = {
+        'PM2.5': 'o',
+        'PM10': 's',
+        'NO2': '^',
+        'O3': 'v'
+    }
+
+    pollution_name_mapping = {
+        'PM2.5': 'PM$_{2.5}$',
+        'PM10': 'PM$_{10}$',
+        'NO2': 'NO$_{2}$',
+        'O3': 'DMA8 O$_{3}$'
+    }
+
+    
+    data = pd.read_csv(pollution_file)
+    data = data.drop(['Unnamed: 0'], axis=1)
+
+    data['Date/time'] = pd.to_datetime(data['Date/time'])
+    data = data[data['Date/time'] <= '2021-12-31 23:00']
+
+    if time_type == 'Daily':
+        time = 'D'
+        data = data.set_index('Date/time')
+        data = date_cal(data, time)
+        data.dropna(inplace=True)
+        data.reset_index(inplace=True)
+        true_col_name = pollution_mapping[pollution_type] + '_mean'
+        pred_col_name = pred_col + '_mean'
+        pm_num = 2
+        nums = len(data)
+    elif time_type == 'Hourly':
+        pred_col_name = pred_col
+        true_col_name = pollution_mapping[pollution_type]
+        pm_num = 1
+        nums = len(data)
+    elif time_type == 'Weekly':
+        time = 'W'
+        data['Date/time'] = pd.to_datetime(data['Date/time'])
+        data = data.set_index('Date/time')
+        data = date_cal(data, time)
+        data.dropna(inplace=True)
+        data.reset_index(inplace=True)
+        true_col_name = pollution_mapping[pollution_type] + '_mean'
+        pred_col_name = pred_col + '_mean'
+        pm_num = 2
+        nums = len(data)
+    elif time_type == 'Monthly':
+            if pollution_type == 'O3':
+                time = 'DMA8_M'
+            else:
+                time = 'M'
+            data = data.set_index('Date/time')
+            data = date_cal(data, time)
+            # data.dropna(inplace=True)
+            data.reset_index(inplace=True)
+            true_col_name = pollution_mapping[pollution_type] + '_mean'
+            pred_col_name = pred_col + '_mean'
+            pm_num = 2
+            nums = len(data)
+    else:
+        print('Invalid time type')
+        return
+    
+    if pollution_type == 'O3':
+        # min_temp, max_temp = 10, 1000
+        # xticks = [10, 100, 1000]
+        # yticks = [10, 100, 1000]
+        min_temp, max_temp = 1, pow(10, 2.9)
+        xticks = [1, 10, 100, pow(10, 2.9)]  # 默认刻度
+        yticks = [1, 10, 100, pow(10, 2.9)]
+    else:
+        min_temp, max_temp = 1, 100
+        xticks = [1, 10, 100]  # 默认刻度
+        yticks = [1, 10, 100]
+        
+    marker_size = 200
+    pollution_name =  pollution_name_mapping[pollution_type]
+
+    # plt.figure(figsize=(7, 7), dpi=300)
+    # plt.scatter(data[true_col_name], data[pred_col_name], color=color_mapping[pollution_type],
+    #             alpha=0.5, edgecolors='k', s=marker_size,
+    #             marker=marker_mapping[pollution_type], label=pollution_name)
+    # # plt.vlines(data[true_col_name], data[true_col_name], data[pred_col_name],
+    # #            color='grey', linestyle='dotted', lw=0.5)
+
+    x = data[true_col_name].values
+    y = data[pred_col_name].values
+    # 计算二维核密度估计
+    xy = np.vstack([x, y])
+    z = gaussian_kde(xy)(xy)
+    z = (z - z.min()) / (z.max() - z.min())
+    # 根据密度排序，让高密度的点在上面
+    idx = z.argsort()
+    x, y, z = x[idx], y[idx], z[idx]
+
+    plt.figure(figsize=(9, 8), dpi=300)
+    # sc = plt.scatter(x, y, c=z, s=20,
+    #                  cmap='viridis', edgecolors='none')
+    sc = plt.scatter(x, y, c=z, s=10,
+                     cmap='inferno', edgecolors='none')
+
+    # 添加 colorbar
+    cb = plt.colorbar(sc, pad=0.02)
+    cb.set_label('Normalized Density')
+
+    plt.xscale('log')
+    plt.yscale('log')
+    plt.xticks(xticks)
+    plt.yticks(yticks)
+    
+    # Linear fit with logarithmic scale
+    X = data[true_col_name]
+    y = data[pred_col_name]
+    X = sm.add_constant(X)
+    model = sm.OLS(y, X).fit()
+    mse = mean_squared_error(data[true_col_name], data[pred_col_name])
+    mae = mean_absolute_error(data[true_col_name], data[pred_col_name])
+    coefficients = r2_score(data[true_col_name], data[pred_col_name])
+    evs = explained_variance_score(data[true_col_name], data[pred_col_name])
+    rmse = mse ** 0.5
+    nrmse = NRMSE_metric(data[true_col_name], data[pred_col_name])
+    NMB = NMB_metric(data[true_col_name], data[pred_col_name])
+    NME = NME_metric(data[true_col_name], data[pred_col_name])
+    m_bias = mean_bias_metric(data[true_col_name], data[pred_col_name])
+    spearman_corr, _ = spearmanr(data[true_col_name], data[pred_col_name])
+
+    # y=x line on log-log scale
+    plt.plot([min_temp, max_temp], [min_temp, max_temp], 'k', label='1:1 Line')
+
+    # Add upper and lower bounds, usually twice the actual value and half the actual value
+    upper_bound = 2 * np.array([min_temp, max_temp])
+    lower_bound = 0.5 * np.array([min_temp, max_temp])
+    plt.plot([min_temp, max_temp], upper_bound, 'r--')
+    plt.plot([min_temp, max_temp], lower_bound, 'r--', label='2:1 Line')
+
+    plt.xlabel(r"Measurement " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+    plt.ylabel(r"Prediction " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+    plt.xlim(min_temp, max_temp)
+    plt.ylim(min_temp, max_temp)
+    plt.legend(loc='lower right', frameon=False, handlelength=1, handletextpad=0.5, ncol=1)
+    ax = plt.gca()
+    plt.text(x=0.05, y=0.96, s = f'{pollution_name} {time_type} Results',
+                verticalalignment='top', horizontalalignment='left',
+            fontsize=24, transform=ax.transAxes, 
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.88, s = f'$R^2$ = {coefficients:.2f}', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.82, s = f'Spearman $r$ = {spearman_corr:.2f}', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.75, s = f'NMB = {NMB:.1f}%', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.68, s = f'RMSE = {rmse:.2f}', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.61, s = f'MAE = {mae:.2f}', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.05, y=0.54, s = f'$N$ = {nums}', verticalalignment='top',
+                horizontalalignment='left',
+            fontsize=22, transform=ax.transAxes,
+            color='red', zorder=10)
+    plt.text(x=0.94, y=0.25, s = f'Test Set', verticalalignment='top',
+                horizontalalignment='right',
+            fontsize=24, transform=ax.transAxes)
+    plt.grid(True, linestyle='--', alpha=0.5)
+    plt.tight_layout()
+    plt.savefig(f'./figure/stack/SI/{pollution_type}_{time_type}_log_scatter2.png', dpi=300, bbox_inches='tight')
+    plt.savefig(f'./figure/stack/SI/{pollution_type}_{time_type}_log_scatter2.svg', dpi=300, bbox_inches='tight', format='svg')
+    plt.show()
+    return data
+
+def line_plot_for_stations(pollution_file, pollution_type, time_type='Daily', num_text: str = '(a)'):
+    import matplotlib.pyplot as plt
+    plt.rcParams['font.family'] = 'Arial'
+    plt.rcParams['font.size'] = 20
+    pred_col = 'stack_pred'
+
+    # Define the mapping dictionary
+    pollution_mapping = {
+        'PM2.5': 'PM2.5 [ug/m3]',
+        'PM10': 'PM10 [ug/m3]',
+        'NO2': 'NO2 [ug/m3]',
+        'O3': 'O3 [ug/m3]'
+    }
+
+    color_mapping = {
+        'PM2.5': 'red',
+        'PM10': 'blue',
+        'NO2': 'orange',
+        'O3': 'green'
+    }
+
+    marker_mapping = {
+        'PM2.5': 'o',
+        'PM10': 's',
+        'NO2': '^',
+        'O3': 'v'
+    }
+
+    pollution_name_mapping = {
+        'PM2.5': 'PM$_{2.5}$',
+        'PM10': 'PM$_{10}$',
+        'NO2': 'NO$_{2}$',
+        'O3': 'DMA8 O$_{3}$'
+    }
+
+    
+    data = pd.read_csv(pollution_file)
+    data = data.drop(['Unnamed: 0'], axis=1)
+    data['Date/time'] = pd.to_datetime(data['Date/time'])
+    data = data[data['Date/time'] < '2023-01-01 01:00']
+
+    if time_type == 'Daily':
+        time = 'D'
+        data = data.set_index('Date/time')
+        data = date_cal(data, time)
+        data.dropna(inplace=True)
+        data.reset_index(inplace=True)
+        true_col_name = pollution_mapping[pollution_type] + '_mean'
+        pred_col_name = pred_col + '_mean'
+        pm_num = 2
+        nums = len(data)
+    elif time_type == 'Hourly':
+        pred_col_name = pred_col
+        pm_num = 1
+        nums = len(data)
+    elif time_type == 'Weekly':
+        time = 'W'
+        data['Date/time'] = pd.to_datetime(data['Date/time'])
+        data = data.set_index('Date/time')
+        data = date_cal(data, time)
+        data.dropna(inplace=True)
+        data.reset_index(inplace=True)
+        true_col_name = pollution_mapping[pollution_type] + '_mean'
+        pred_col_name = pred_col + '_mean'
+        pm_num = 2
+        nums = len(data)
+    elif time_type == 'Monthly':
+            if pollution_type == 'O3':
+                time = 'DMA8_M'
+            else:
+                time = 'M'
+            data = data.set_index('Date/time')
+            data = date_cal(data, time)
+            data.dropna(inplace=True)
+            data.reset_index(inplace=True)
+            true_col_name = pollution_mapping[pollution_type] + '_mean'
+            pred_col_name = pred_col + '_mean'
+            pm_num = 2
+            nums = len(data)
+    else:
+        print('Invalid time type')
+        return
+    
+    if pollution_type == 'O3':
+        min_temp, max_temp = 0, 180
+    elif pollution_type == 'NO2':
+        min_temp, max_temp = 0, 80
+    elif pollution_type == 'PM10':
+        min_temp, max_temp = 0, 80
+    elif pollution_type == 'PM2.5':
+        min_temp, max_temp = 0, 50
+    else:
+        min_temp, max_temp = 0, 100
+        
+    marker_size = 8
+    pollution_name =  pollution_name_mapping[pollution_type]
+    color = color_mapping[pollution_type]
+    stations = data['station'].unique()
+    
+
+    # 确定子图的行数和列数
+    n_cols = 2
+    n_rows = -(-len(stations) // n_cols)  # 向上取整
+
+    # 创建子图
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(9* n_cols, n_rows * 5), dpi=100)
+    axes = axes.flatten()
+
+    for i, station in enumerate(stations):
+        ax = axes[i]
+        station_data = data[data['station'] == station]
+        station_data['10per_std_pred'] = station_data[pred_col_name] * 0.1
+        station_data['10per_std_true'] = station_data[true_col_name] * 0.1
+        spearman_corr, _ = spearmanr(station_data[true_col_name], station_data[pred_col_name])
+        r2 = r2_score(station_data[true_col_name], station_data[pred_col_name])
+        mse = mean_squared_error(station_data[true_col_name], station_data[pred_col_name])
+        mae = mean_absolute_error(station_data[true_col_name], station_data[pred_col_name])
+        rmse = mse ** 0.5
+        nmb = NMB_metric(station_data[true_col_name], station_data[pred_col_name])
+
+        # 绘制测量值折线图（使用污染物特定颜色）
+        ax.plot(station_data['Date/time'], station_data[true_col_name],
+                label='Measurement', color=color, linewidth=1,
+                marker=marker_mapping[pollution_type], markersize=marker_size,
+                alpha=0.4)
+
+        # 绘制预测值折线图（使用黑色虚线）
+        ax.plot(station_data['Date/time'], station_data[pred_col_name],
+                label='Prediction', color='black', linestyle='--', linewidth=1,
+                alpha=0.6, marker = 'x', markersize=marker_size)
+        
+        # Compute upper and lower bounds and plot uncertainty
+        upper_bound_pred = station_data[pred_col_name] + station_data['10per_std_pred']
+        lower_bound_pred = station_data[pred_col_name] - station_data['10per_std_pred']
+        ax.fill_between(station_data['Date/time'], lower_bound_pred, upper_bound_pred,
+                        color='gray', alpha=0.3)
+        
+        upper_bound_true = station_data[true_col_name] + station_data['10per_std_true']
+        lower_bound_true = station_data[true_col_name] - station_data['10per_std_true']
+        ax.fill_between(station_data['Date/time'], lower_bound_true, upper_bound_true,
+                        color=color, alpha=0.2)
+
+        # 设置标题、标签和图例
+        ax.set_ylabel(f"{pollution_name} ($\mathrm{{μg \cdot m^{-3}}}$)")
+        ax.grid(True, linestyle='--', alpha=0.5)
+
+        # Add station name inside the plot
+        ax.text(0.02, 0.95, f"{station} {pollution_name} {time_type} Average",
+                transform=ax.transAxes, verticalalignment='top',
+                fontweight='bold')
+        ax.text(0.02, 0.85, f'$R^2$ = {r2:.2f}, Spearman $r$ = {spearman_corr:.2f}',
+                transform=ax.transAxes, verticalalignment='top')
+        ax.text(0.02, 0.72, f'RMSE = {rmse:.2f}, MAE = {mae:.2f}, NMB = {nmb:.1f}%',
+                transform=ax.transAxes, verticalalignment='top')
+        # ax.text(0.02, 0.60, f'NMB = {nmb:.1f}%', transform=ax.transAxes, verticalalignment='top')
+        
+        
+        # Format X-axis
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+        plt.setp(ax.xaxis.get_majorticklabels(), rotation=0, ha='center')
+        ax.set_xlabel('Date')
+        ax.set_ylim(min_temp, max_temp)
+
+        ax.legend(loc='upper right', frameon=False, handlelength=1, handletextpad=0.5)
+    for j in range(i + 1, len(axes)):
+        fig.delaxes(axes[j])
+    plt.tight_layout()
+    plt.savefig(f'./figure/stack/SI/{pollution_type}_{time_type}_line_plot.png',
+                dpi=100, bbox_inches='tight')
+    plt.savefig(f'./figure/stack/SI/{pollution_type}_{time_type}_line_plot.svg',
+                dpi=300, bbox_inches='tight', format='svg')
+    plt.show()
+
+
+# def log_plot_cv(result_cv_data, time_type='Daily', num_text:str='(a)', part:str='1'):
+#     min_temp, max_temp = 0, 100
+#     true_col_name = 'True'
+#     pred_col_name = 'Pred'
+#     time_type = 'Daily'
+#     alpha_list = [0.5] *12
+
+#     color_mapping = {
+#         'PM2.5': 'red',
+#         'PM10': 'blue',
+#         'NO2': 'orange',
+#         'DMA8 O3': 'green'
+#     }
+
+#     marker_mapping = {
+#         'PM2.5': 'o',
+#         'PM10': 's',
+#         'NO2': '^',
+#         'DMA8 O3': 'v'
+#     }
+
+#     pollution_name_mapping = {
+#         'PM2.5': 'PM$_{2.5}$',
+#         'PM10': 'PM$_{10}$',
+#         'NO2': 'NO$_{2}$',
+#         'DMA8 O3': 'DMA8 O$_{3}$'}
+
+#     marker_size = 200
+#     if part == '1':
+#         stations = result_cv_data['station'].unique()[0:3]
+#     elif part == '2':
+#         stations = result_cv_data['station'].unique()[3:6]
+#     elif part == '3':
+#         stations = result_cv_data['station'].unique()[6:9]
+#     elif part == '4':
+#         stations = result_cv_data['station'].unique()[9:12]
+#     else:
+#         print('Invalid part')
+# #     stations = result_cv_data['station'].unique()
+#     pollutants = ['PM2.5', 'PM10', 'NO2', 'DMA8 O3']
+#     ncols=4
+#     nrows=3
+# #     fig, axes = plt.subplots(nrows=12, ncols=4, figsize=(28, 80), dpi=100)
+#     fig, axes = plt.subplots(nrows=3, ncols=4, figsize=(ncols*7, nrows*6.7), dpi=100)
+#     fig.subplots_adjust(hspace=0.4, wspace=0.3)
+
+#     for i, station in enumerate(stations):
+#         for j, pollution_type in enumerate(pollutants):
+#             ax = axes[i, j]
+#             data = result_cv_data[(result_cv_data['station'] == station) & (result_cv_data['Pollution'] == pollution_type)]
+            
+#             if data.empty:
+#                 continue
+#             if data['Pollution'].iloc[0] == 'DMA8 O3':
+#                 min_temp, max_temp = 10, 1000
+#                 xticks = [10, 100, 1000]
+#                 yticks = [10, 100, 1000]
+#             else:
+#                 min_temp, max_temp = 1, 100
+#                 xticks = [1, 10, 100]
+#                 yticks = [1, 10, 100]
+
+#             pollution_name = pollution_name_mapping[pollution_type]
+
+#             ax.scatter(data[true_col_name], data[pred_col_name], color=color_mapping[pollution_type],
+#                     alpha=alpha_list[i], s=marker_size, edgecolors='k', 
+#                     marker=marker_mapping[pollution_type], label=f'{station} {pollution_name}')
+#             ax.vlines(data[true_col_name], data[true_col_name], data[pred_col_name],
+#                     color='grey', linestyle='dotted', lw=0.5)
+
+#             ax.set_xscale('log')
+#             ax.set_yscale('log')
+#             ax.set_xticks(xticks)
+#             ax.set_yticks(yticks)
+#             ax.set_xlim(min_temp, max_temp)
+#             ax.set_ylim(min_temp, max_temp)
+#             ax.set_xlabel(r"Measurement " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+#             ax.set_ylabel(r"Prediction " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+            
+
+#             X = sm.add_constant(data[true_col_name])
+#             model = sm.OLS(data[pred_col_name], X).fit()
+#             mae = result_cv_mae[(result_cv_mae['Pollution'] == pollution_name)][station].values[0]
+#             r2 = result_cv_r2[(result_cv_r2['Pollution'] == pollution_name)][station].values[0]
+#             rmse = result_cv_rmse[(result_cv_rmse['Pollution'] == pollution_name)][station].values[0]
+#             NMB = result_cv_nmb[(result_cv_nmb['Pollution'] == pollution_name)][station].values[0]
+#             spearmanr_corr = result_cv_r[(result_cv_r['Pollution'] == pollution_name)][station].values[0]
+#             ax.plot([min_temp, max_temp], [min_temp, max_temp], 'k', label='1:1 Line')
+#             upper_bound = 2 * np.array([min_temp, max_temp])
+#             lower_bound = 0.5 * np.array([min_temp, max_temp])
+#             ax.plot([min_temp, max_temp], upper_bound, 'r--')
+#             ax.plot([min_temp, max_temp], lower_bound, 'r--', label='2:1 Line')
+
+#             ax.text(0.05, 0.95, f'{station} {pollution_name} {time_type} results', verticalalignment='top', horizontalalignment='left',
+#                     fontsize=24, transform=ax.transAxes)
+#             ax.text(0.05, 0.87, f'$R^2$ = {r2:.2f}', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.text(0.05, 0.80, f'Spearman $r$ = {spearmanr_corr:.2f}', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.text(0.05, 0.73, f'NMB = {NMB:.1f}%', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.text(0.05, 0.66, f'RMSE = {rmse:.2f}', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.text(0.05, 0.59, f'MAE = {mae:.2f}', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.text(0.05, 0.52, f'$N$ = {len(data)}', verticalalignment='top',
+#                     horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+#             ax.grid(True, linestyle='--', alpha=0.5)
+#             ax.legend(loc='lower right', frameon=False, handlelength=1, handletextpad=0.5, ncol=1)
+#     plt.tight_layout()
+#     plt.savefig(f'./figure/stack/SI/{time_type}_log_scatter_cv2_{part}.png', dpi=100, bbox_inches='tight')
+#     plt.savefig(f'./figure/stack/SI/{time_type}_log_scatter_cv2_{part}.svg', dpi=300, bbox_inches='tight', format='svg')
+#     plt.show()
+
+def log_plot_cv(result_cv_data, time_type='Daily', num_text:str='(a)', part:str='1'):
+    plt.rcParams['font.family'] = 'Arial'
+    plt.rcParams['font.size'] = 20
+    result_cv_r2_daily = pd.read_csv('./dataset/results/cv/daily_cv_r2_stack.csv')
+    result_cv_rmse_daily = pd.read_csv('./dataset/results/cv/daily_cv_rmse_stack.csv')
+    result_cv_mae_daily = pd.read_csv('./dataset/results/cv/daily_cv_mae_stack.csv')
+    result_cv_nmb_daily = pd.read_csv('./dataset/results/cv/daily_cv_nmb_stack.csv')
+    result_cv_r_daily = pd.read_csv('./dataset/results/cv/daily_cv_spearmanr_stack.csv')
+    result_cv_data = pd.read_csv('./dataset/results/cv/result_cv_data.csv')
+    min_temp, max_temp = 0, 100
+    true_col_name = 'True'
+    pred_col_name = 'Pred'
+    time_type = 'Daily'
+    alpha_list = [0.5] *12
+
+    color_mapping = {
+        'PM2.5': 'red',
+        'PM10': 'blue',
+        'NO2': 'orange',
+        'DMA8 O3': 'green'
+    }
+
+    marker_mapping = {
+        'PM2.5': 'o',
+        'PM10': 's',
+        'NO2': '^',
+        'DMA8 O3': 'v'
+    }
+
+    pollution_name_mapping = {
+        'PM2.5': 'PM$_{2.5}$',
+        'PM10': 'PM$_{10}$',
+        'NO2': 'NO$_{2}$',
+        'DMA8 O3': 'DMA8 O$_{3}$'}
+
+    marker_size = 200
+    if part == '1':
+        stations = result_cv_data['station'].unique()[0:3]
+    elif part == '2':
+        stations = result_cv_data['station'].unique()[3:6]
+    elif part == '3':
+        stations = result_cv_data['station'].unique()[6:9]
+    elif part == '4':
+        stations = result_cv_data['station'].unique()[9:12]
+    else:
+        print('Invalid part')
+#     stations = result_cv_data['station'].unique()
+    pollutants = ['PM2.5', 'PM10', 'NO2', 'DMA8 O3']
+    ncols=4
+    nrows=3
+#     fig, axes = plt.subplots(nrows=12, ncols=4, figsize=(28, 80), dpi=100)
+    fig, axes = plt.subplots(nrows=3, ncols=4, figsize=(ncols*7, nrows*6.7), dpi=100)
+    fig.subplots_adjust(hspace=0.4, wspace=0.3)
+
+    for i, station in enumerate(stations):
+        for j, pollution_type in enumerate(pollutants):
+            ax = axes[i, j]
+            data = result_cv_data[(result_cv_data['station'] == station) & (result_cv_data['Pollution'] == pollution_type)]
+            
+            if data.empty:
+                continue
+            if data['Pollution'].iloc[0] == 'DMA8 O3':
+                min_temp, max_temp = 10, 1000
+                xticks = [10, 100, 1000]
+                yticks = [10, 100, 1000]
+            else:
+                min_temp, max_temp = 1, 100
+                xticks = [1, 10, 100]
+                yticks = [1, 10, 100]
+
+            pollution_name = pollution_name_mapping[pollution_type]
+
+            ax.scatter(data[true_col_name], data[pred_col_name], color=color_mapping[pollution_type],
+                    alpha=alpha_list[i], s=marker_size, edgecolors='k', 
+                    marker=marker_mapping[pollution_type], label=f'{station} {pollution_name}')
+            ax.vlines(data[true_col_name], data[true_col_name], data[pred_col_name],
+                    color='grey', linestyle='dotted', lw=0.5)
+
+            ax.set_xscale('log')
+            ax.set_yscale('log')
+            ax.set_xticks(xticks)
+            ax.set_yticks(yticks)
+            ax.set_xlim(min_temp, max_temp)
+            ax.set_ylim(min_temp, max_temp)
+            ax.set_xlabel(r"Measurement " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+            ax.set_ylabel(r"Prediction " + pollution_name + r" ($\mathrm{μg \cdot m^{-3}}$)", fontsize=20)
+            
+
+            X = sm.add_constant(data[true_col_name])
+            model = sm.OLS(data[pred_col_name], X).fit()
+            mae = result_cv_mae_daily[(result_cv_mae_daily['Pollution'] == pollution_name)][station].values[0]
+            r2 = result_cv_r2_daily[(result_cv_r2_daily['Pollution'] == pollution_name)][station].values[0]
+            rmse = result_cv_rmse_daily[(result_cv_rmse_daily['Pollution'] == pollution_name)][station].values[0]
+            NMB = result_cv_nmb_daily[(result_cv_nmb_daily['Pollution'] == pollution_name)][station].values[0]
+            spearmanr_corr = result_cv_r_daily[(result_cv_r_daily['Pollution'] == pollution_name)][station].values[0]
+            ax.plot([min_temp, max_temp], [min_temp, max_temp], 'k', label='1:1 Line')
+            upper_bound = 2 * np.array([min_temp, max_temp])
+            lower_bound = 0.5 * np.array([min_temp, max_temp])
+            ax.plot([min_temp, max_temp], upper_bound, 'r--')
+            ax.plot([min_temp, max_temp], lower_bound, 'r--', label='2:1 Line')
+
+            ax.text(0.05, 0.95, f'{station} {pollution_name} {time_type} results', verticalalignment='top', horizontalalignment='left',
+                    fontsize=24, transform=ax.transAxes)
+            ax.text(0.05, 0.87, f'$R^2$ = {r2:.2f}', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.text(0.05, 0.80, f'Spearman $r$ = {spearmanr_corr:.2f}', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.text(0.05, 0.73, f'NMB = {NMB:.1f}%', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.text(0.05, 0.66, f'RMSE = {rmse:.2f}', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.text(0.05, 0.59, f'MAE = {mae:.2f}', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.text(0.05, 0.52, f'$N$ = {len(data)}', verticalalignment='top',
+                    horizontalalignment='left', fontsize=20, transform=ax.transAxes)
+            ax.grid(True, linestyle='--', alpha=0.5)
+            ax.legend(loc='lower right', frameon=False, handlelength=1, handletextpad=0.5, ncol=1)
+    plt.tight_layout()
+    plt.savefig(f'./figure/stack/SI/{time_type}_log_scatter_cv2_{part}_2.png', dpi=100, bbox_inches='tight')
+    plt.savefig(f'./figure/stack/SI/{time_type}_log_scatter_cv2_{part}_2.svg', dpi=300, bbox_inches='tight', format='svg')
+    plt.show()
