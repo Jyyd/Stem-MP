@@ -3,7 +3,7 @@
 ## 1.Description
 
 **Machine Learning-Enhanced High-Resolution Exposure Assessment of Ultrafine Particles**
-![alt text](figure/estimate/all_years_pollutants_mean_4x3.png)
+![alt text](figure.png)
 ## 2.File Structure
 ```
 support_fuc/
@@ -61,4 +61,5 @@ If you find this repo useful, please cite our paper.
 
 ## 6.Contact
 If you have any questions or suggestions, feel free to contact:
+
 - Yudie Jianyao (Ph.D. student, jyyd23@mails.tsinghua.edu.cn)
