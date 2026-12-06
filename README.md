@@ -59,6 +59,9 @@ support_fuc/
 
 If you find this repo useful, please cite our paper.
 
+- [1] Jianyao, Y., Cheng, Y., Huang, L. et al. Uneven Compound Air Pollution Exposure Across Urbanization Gradients Revealed by High-Resolution Machine Learnin. Environmental Pollution, 414, 129694 (2027). [https://doi.org/10.1038/s41467-025-56581-8](https://doi.org/10.1016/j.envpol.2026.129694).
+
+
 ## 6.Contact
 If you have any questions or suggestions, feel free to contact:
 
